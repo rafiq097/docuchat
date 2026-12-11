@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowUpRight, FileText, X } from "lucide-react";
-import Link from "next/link";
+import { ArrowUpRight, ExternalLink, FileText, X } from "lucide-react";
+import { documentViewUrl } from "@/lib/api";
 import { Markdown } from "../chat/Markdown";
 import { IconButton } from "../ui/Button";
 import { useWorkspace } from "./WorkspaceContext";
@@ -17,6 +17,9 @@ export function EvidencePanel() {
   const group = groups?.find((item) =>
     item.versions.some((version) => version.id === citation.documentId),
   );
+  const isPdf =
+    group?.versions.find((version) => version.id === citation.documentId)
+      ?.mimeType === "application/pdf";
 
   return (
     <aside className="fixed inset-0 z-50 flex flex-col bg-canvas animate-fade lg:static lg:z-auto lg:w-[400px] lg:shrink-0 lg:border-l lg:border-line lg:animate-none xl:w-[440px]">
@@ -62,13 +65,29 @@ export function EvidencePanel() {
         </div>
 
         {group && (
-          <Link
-            href={`/documents/${group.id}`}
-            className="mt-6 inline-flex items-center gap-1 text-[13.5px] font-medium text-link hover:underline"
-          >
-            Open document
-            <ArrowUpRight size={14} />
-          </Link>
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13.5px] font-medium text-link">
+            <a
+              href={documentViewUrl(
+                citation.documentId,
+                isPdf ? citation.pageNumber : undefined,
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:underline"
+            >
+              {isPdf ? `View page ${citation.pageNumber}` : "View file"}
+              <ExternalLink size={14} />
+            </a>
+            <a
+              href={`/documents/${group.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 hover:underline"
+            >
+              Open document
+              <ArrowUpRight size={14} />
+            </a>
+          </div>
         )}
       </div>
     </aside>

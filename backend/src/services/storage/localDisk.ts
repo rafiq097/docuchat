@@ -5,7 +5,7 @@ import { env } from '../../config/env.js';
 
 const uploadRoot = path.resolve(env.UPLOAD_DIR);
 
-function resolveStoragePath(storageKey: string): string {
+export function resolveStoragePath(storageKey: string): string {
   const absolutePath = path.resolve(uploadRoot, storageKey);
   if (!absolutePath.startsWith(uploadRoot + path.sep)) {
     throw new Error(`Storage key escapes upload directory: ${storageKey}`);

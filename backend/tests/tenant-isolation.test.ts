@@ -30,11 +30,22 @@ afterAll(async () => {
 });
 
 describe('tenant isolation', () => {
+  it('serves the original file to its owner as a sandboxed plain-text download', async () => {
+    const res = await request(app).get(`/api/documents/${aliceDocument.id}/file`).set('Cookie', alice.cookie);
+
+    expect(res.status).toBe(200);
+    expect(res.text).toBe('The launch code for project falcon is ZEBRA-42.');
+    expect(res.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(res.get('Content-Disposition')).toBe("attachment; filename*=UTF-8''launch.md");
+    expect(res.get('Content-Security-Policy')).toBe('sandbox');
+  });
+
   it('returns 404 for every document and group route on another user\'s ids', async () => {
     const asBob = (method: 'get' | 'post' | 'delete', url: string) => request(app)[method](url).set('Cookie', bob.cookie);
 
     const responses = await Promise.all([
       asBob('get', `/api/documents/${aliceDocument.id}`),
+      asBob('get', `/api/documents/${aliceDocument.id}/file`),
       asBob('delete', `/api/documents/${aliceDocument.id}`),
       asBob('post', `/api/documents/${aliceDocument.id}/supersede/${bobDocument.groupId}`),
       asBob('post', `/api/documents/${bobDocument.id}/supersede/${aliceDocument.groupId}`),

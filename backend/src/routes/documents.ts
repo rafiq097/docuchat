@@ -9,7 +9,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
 import type { AiProviders } from '../services/ai/provider.js';
 import { ingestDocument } from '../services/ingestion/ingestDocument.js';
-import { deleteStoredFile, saveFile } from '../services/storage/localDisk.js';
+import { deleteStoredFile, resolveStoragePath, saveFile } from '../services/storage/localDisk.js';
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const DUPLICATE_SIMILARITY_THRESHOLD = 0.85;
@@ -22,6 +22,14 @@ const ALLOWED_MIME_TYPES: Record<string, string[]> = {
   '.md': ['text/markdown', 'text/x-markdown', 'text/plain', 'application/octet-stream'],
   '.txt': ['text/plain'],
 };
+
+// Text formats go out as plain text so a browser never renders any of their content as markup.
+const TEXT_EXTENSIONS = new Set(['.txt', '.md', '.csv']);
+
+// RFC 5987 encoding so non-ASCII filenames survive the Content-Disposition header.
+function encodeFilename(filename: string): string {
+  return encodeURIComponent(filename).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+}
 
 const DOCUMENT_COLUMNS = `
   id, group_id AS "groupId", version, filename, mime_type AS "mimeType",
@@ -195,6 +203,30 @@ export function createDocumentsRouter(ai: AiProviders): Router {
     if (!rows[0])
       throw new NotFoundError('Document not found');
     res.json({ document: rows[0] });
+  });
+
+  router.get('/:id/file', async (req, res, next) => {
+    const { id } = idParams.parse(req.params);
+    const { rows } = await pool.query<{ filename: string; mime_type: string; storage_key: string }>(
+      'SELECT filename, mime_type, storage_key FROM documents WHERE id = $1 AND user_id = $2',
+      [id, getAuthUser(req).id],
+    );
+    const document = rows[0];
+    if (!document)
+      throw new NotFoundError('Document not found');
+
+    // The app's viewer reads these bytes with fetch. Opened directly, an uploaded file always downloads and is sandboxed, so it can never run on our origin.
+    res.set({
+      'Content-Type': TEXT_EXTENSIONS.has(path.extname(document.storage_key)) ? 'text/plain; charset=utf-8' : document.mime_type,
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeFilename(document.filename)}`,
+      'Content-Security-Policy': 'sandbox',
+      'Cache-Control': 'private, no-store',
+    });
+
+    res.sendFile(resolveStoragePath(document.storage_key), { cacheControl: false }, (err) => {
+      if (err && !res.headersSent)
+        next(new NotFoundError('File not found'));
+    });
   });
 
   router.post('/:id/supersede/:targetGroupId', async (req, res) => {

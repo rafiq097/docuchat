@@ -29,4 +29,8 @@ export async function request<T = void>(method: string, path: string, body?: obj
   return data as T;
 }
 
+/** In-app viewer for one stored document version. PDFs scroll to the given page. */
+export const documentViewUrl = (documentId: string, pageNumber?: number) =>
+  `/view/${documentId}${pageNumber ? `?page=${pageNumber}` : ""}`;
+
 export const errorMessage = (error: unknown) => (error instanceof Error ? error.message : FALLBACK_MESSAGE);

@@ -2,6 +2,7 @@
 
 import {
   Ellipsis,
+  ExternalLink,
   FileText,
   MessageSquare,
   Trash2,
@@ -10,7 +11,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
-import { errorMessage, request } from "@/lib/api";
+import { documentViewUrl, errorMessage, request } from "@/lib/api";
 import { documentFacts, formatDate } from "@/lib/format";
 import type { DocumentGroup, DocumentVersion } from "@/lib/types";
 import { Button, iconButtonClass, Spinner } from "../ui/Button";
@@ -59,10 +60,13 @@ export function DocumentsView() {
     setUploading((count) => count + 1);
     try {
       const form = new FormData();
-      if (groupId)
-        form.append("groupId", groupId);
+      if (groupId) form.append("groupId", groupId);
       form.append("file", file);
-      const { document } = await request<{ document: DocumentVersion }>("POST", "/documents/upload", form);
+      const { document } = await request<{ document: DocumentVersion }>(
+        "POST",
+        "/documents/upload",
+        form,
+      );
       setWatched((current) => [...current, document.id]);
       await refreshGroups();
     } catch (error) {
@@ -297,13 +301,26 @@ function DocumentRow({ group, onReview, onDelete }: DocumentRowProps) {
         </div>
       </div>
       {latest.status === "processing" && (
-        <span aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-px h-[2px] overflow-hidden">
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 -bottom-px h-[2px] overflow-hidden"
+        >
           <span className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-ink/50 animate-indeterminate motion-reduce:animate-none" />
         </span>
       )}
       <span className="hidden shrink-0 text-[13px] text-muted tabular-nums sm:block">
         {formatDate(latest.createdAt)}
       </span>
+      <a
+        href={documentViewUrl(shown.id)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`Open ${group.name} in a new tab`}
+        title="Open in new tab"
+        className={`${iconButtonClass} relative z-10`}
+      >
+        <ExternalLink size={16} />
+      </a>
       <div className="relative z-10">
         <Menu
           label="Document options"
