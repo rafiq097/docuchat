@@ -4,6 +4,8 @@ import { z } from 'zod';
 const envSchema = z.object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().positive().default(5000),
+    // Proxies in front of the server: 1 for Vercel alone, 2 for Vercel then Caddy on EC2. Used to read the real client IP.
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     CORS_ORIGIN: z.string().default('http://localhost:3000'),
@@ -13,7 +15,11 @@ const envSchema = z.object({
     GEMINI_EMBED_MODEL: z.string().default('gemini-embedding-001'),
     GROQ_API_KEY: z.string().optional(),
     // Shared secret the frontend proxy sends on every /api call. Required in production.
-    INTERNAL_API_KEY: z.string().min(32, 'INTERNAL_API_KEY must be at least 32 characters').optional(),
+    // A blank value (as copied from .env.example) counts as unset.
+    INTERNAL_API_KEY: z.preprocess(
+        (value) => (value === '' ? undefined : value),
+        z.string().min(32, 'INTERNAL_API_KEY must be at least 32 characters').optional(),
+    ),
     // Ordered fallback list, tried left to right before Gemini.
     GROQ_CHAT_MODELS: z.string().default('openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b'),
 }).refine((value) => value.NODE_ENV !== 'production' || Boolean(value.INTERNAL_API_KEY), {

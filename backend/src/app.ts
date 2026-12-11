@@ -15,7 +15,7 @@ import type { AiProviders } from './services/ai/provider.js';
 export function createApp(ai: AiProviders = createAiProviders()) {
   const app = express();
 
-  app.set('trust proxy', 1); // Required behind Caddy reverse proxy on EC2
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
   app.use(cookieParser());
