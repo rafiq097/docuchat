@@ -11,6 +11,9 @@ const envSchema = z.object({
     GEMINI_API_KEY: z.string().optional(),
     GEMINI_CHAT_MODEL: z.string().default('gemini-3.8-flash'),
     GEMINI_EMBED_MODEL: z.string().default('gemini-embedding-001'),
+    GROQ_API_KEY: z.string().optional(),
+    // Ordered fallback list, tried left to right before Gemini.
+    GROQ_CHAT_MODELS: z.string().default('openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b'),
 });
 
 const parsed = envSchema.safeParse(process.env);

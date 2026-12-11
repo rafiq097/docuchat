@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { pool } from '../../db/pool.js';
+import { estimateTokens } from '../chunking/tableAwareChunker.js';
 import type { AiProviders } from './provider.js';
 import { toPgVector } from './vectors.js';
 
@@ -36,6 +37,10 @@ export const ABSTAIN_MESSAGE = 'I could not find enough information in your acti
 
 const CANDIDATES_PER_RETRIEVER = 20;
 const FINAL_CHUNK_COUNT = 8;
+// Evidence sent to the LLM is capped so one answer (prompt, evidence and up to 1,200 output tokens)
+// stays under Groq's free-tier 8,000 tokens-per-minute limit.
+const MAX_EVIDENCE_CHUNKS = 6;
+const EVIDENCE_TOKEN_BUDGET = 3500;
 // Standard Reciprocal Rank Fusion constant; dampens the advantage of top ranks.
 const RRF_K = 60;
 // Calibrated on gemini-embedding-001 at 768 dims: on-topic questions scored 0.69-0.81 against their source
@@ -105,6 +110,25 @@ export async function searchChunks(
   return rows;
 }
 
+/**
+ * Keeps the best-ranked chunks that fit the token budget. A chunk that would overflow it (usually a large
+ * table) is skipped whole rather than cut mid-row, and the top chunk is always kept.
+ */
+export function fitEvidenceBudget(chunks: RetrievedChunk[]): RetrievedChunk[] {
+  const kept: RetrievedChunk[] = [];
+  let usedTokens = 0;
+  for (const chunk of chunks) {
+    if (kept.length === MAX_EVIDENCE_CHUNKS)
+      break;
+    const tokens = estimateTokens(chunk.content);
+    if (kept.length > 0 && usedTokens + tokens > EVIDENCE_TOKEN_BUDGET)
+      continue;
+    kept.push(chunk);
+    usedTokens += tokens;
+  }
+  return kept;
+}
+
 function escapeAttribute(value: string): string {
   return value.replace(/[<>"&]/g, (char) => `&#${char.charCodeAt(0)};`);
 }
@@ -155,15 +179,15 @@ export function verifyCitations(answer: string, chunks: RetrievedChunk[]): { ans
     const chunk = chunks[originalIndex - 1];
     return chunk
       ? [{
-          index: position + 1,
-          chunkId: chunk.chunkId,
-          documentId: chunk.documentId,
-          filename: chunk.filename,
-          version: chunk.version,
-          pageNumber: chunk.pageNumber,
-          snippet: chunk.content,
-          similarity: chunk.similarity,
-        }]
+        index: position + 1,
+        chunkId: chunk.chunkId,
+        documentId: chunk.documentId,
+        filename: chunk.filename,
+        version: chunk.version,
+        pageNumber: chunk.pageNumber,
+        snippet: chunk.content,
+        similarity: chunk.similarity,
+      }]
       : [];
   });
   return { answer: rewritten.replace(/[ \t]+([.,;:!?])/g, '$1').trim(), citations };
@@ -184,13 +208,14 @@ export async function answerQuestion(
   if (!chunks.length || (maxSimilarity < MIN_VECTOR_SIMILARITY && !chunks.some((chunk) => chunk.ftsMatch)))
     return { answer: ABSTAIN_MESSAGE, citations: [], abstained: true };
 
-  const { systemPrompt, userPrompt } = buildPrompts(question, chunks, randomBytes(8).toString('hex'));
+  const evidence = fitEvidenceBudget(chunks);
+  const { systemPrompt, userPrompt } = buildPrompts(question, evidence, randomBytes(8).toString('hex'));
   const raw = await ai.llm.generateJson(systemPrompt, userPrompt, llmAnswerSchema);
 
   if (raw.abstained)
     return { answer: stripMarkers(raw.answer) || ABSTAIN_MESSAGE, citations: [], abstained: true };
 
-  const verified = verifyCitations(raw.answer, chunks);
+  const verified = verifyCitations(raw.answer, evidence);
   // A factual answer with no surviving citation is treated as unsupported.
   if (!verified.citations.length)
     return { answer: ABSTAIN_MESSAGE, citations: [], abstained: true };

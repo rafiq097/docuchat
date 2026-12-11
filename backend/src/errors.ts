@@ -38,3 +38,9 @@ export class UnprocessableEntityError extends AppError {
     super(422, 'UNPROCESSABLE_ENTITY', message);
   }
 }
+
+export class AiBusyError extends AppError {
+  constructor() {
+    super(503, 'AI_BUSY', 'The AI service is busy right now. Please try again in a minute.');
+  }
+}

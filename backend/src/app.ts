@@ -8,10 +8,10 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.js';
 import { createChatsRouter } from './routes/chats.js';
 import { createDocumentsRouter, documentGroupsRouter } from './routes/documents.js';
-import { createGeminiProviders } from './services/ai/gemini.js';
+import { createAiProviders } from './services/ai/index.js';
 import type { AiProviders } from './services/ai/provider.js';
 
-export function createApp(ai: AiProviders = createGeminiProviders()) {
+export function createApp(ai: AiProviders = createAiProviders()) {
   const app = express();
 
   app.set('trust proxy', 1); // Required behind Caddy reverse proxy on EC2

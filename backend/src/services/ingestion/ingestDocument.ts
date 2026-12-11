@@ -15,8 +15,8 @@ export interface IngestionJob {
   contents: Buffer;
 }
 
-// About 3,000 tokens at ~4 characters per token.
-const SUMMARY_SAMPLE_CHARS = 12_000;
+// About 2,500 tokens at ~4 characters per token, so a summary call fits Groq's 8,000 tokens-per-minute cap.
+const SUMMARY_SAMPLE_CHARS = 10_000;
 
 export async function recoverStuckDocuments(): Promise<number> {
   // Runs once at boot before the server accepts requests, so every 'processing' row across all users is orphaned.

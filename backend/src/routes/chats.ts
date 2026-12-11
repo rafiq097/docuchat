@@ -134,6 +134,8 @@ export function createChatsRouter(ai: AiProviders): Router {
 
     const result = await answerQuestion(userId, question, groupIds, ai).catch((err: unknown) => {
       console.error('Answer generation failed:', err);
+      if (err instanceof AppError)
+        throw err;
       throw new AppError(502, 'AI_UNAVAILABLE', 'The AI service could not answer right now. Please try again.');
     });
 
