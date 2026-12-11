@@ -27,8 +27,11 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
+    "mammoth": "^1.13.1",
     "multer": "^2.5.0",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
+    "turndown": "^7.2.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -41,6 +44,8 @@
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "@types/turndown": "^5.0.6",
+    "pdf-lib": "^1.17.1",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
