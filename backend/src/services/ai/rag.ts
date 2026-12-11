@@ -33,7 +33,8 @@ export interface RagAnswer {
   abstained: boolean;
 }
 
-export const ABSTAIN_MESSAGE = 'I could not find enough information in your active documents to answer this question.';
+export const ABSTAIN_MESSAGE =
+  "Your documents don't cover this, so I won't guess an answer. Try asking about one topic at a time, use words that appear in the document, or check which documents are selected for this chat.";
 
 const CANDIDATES_PER_RETRIEVER = 20;
 const FINAL_CHUNK_COUNT = 8;
@@ -83,9 +84,11 @@ export async function searchChunks(
        ORDER BY embedding <=> $2::vector
        LIMIT $5
      ),
+     -- Any question word may match (OR) and ts_rank_cd favours chunks matching more of them. The default AND
+     -- needs every word in one chunk, so long multi-part questions matched nothing.
      fts_hits AS (
        SELECT id, ROW_NUMBER() OVER (ORDER BY ts_rank_cd(tsv, query) DESC) AS rank
-       FROM scoped, websearch_to_tsquery('english', $3) AS query
+       FROM scoped, CAST(replace(websearch_to_tsquery('english', $3)::text, ' & ', ' | ') AS tsquery) AS query
        WHERE tsv @@ query
        ORDER BY ts_rank_cd(tsv, query) DESC
        LIMIT $5

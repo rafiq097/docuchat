@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, SearchX } from "lucide-react";
+import { Check, Copy, Info } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Components } from "react-markdown";
 import { plural } from "@/lib/format";
@@ -86,8 +86,8 @@ function AssistantMessage({ message }: { message: Message }) {
     <div className="group max-w-[680px] animate-rise">
       {message.abstained && (
         <p className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-muted">
-          <SearchX size={15} />
-          Not found in your documents
+          <Info size={15} />
+          No answer in your documents
         </p>
       )}
       <Markdown
