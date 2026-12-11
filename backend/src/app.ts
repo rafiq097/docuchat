@@ -6,6 +6,7 @@ import { env } from './config/env.js';
 import { pool } from './db/pool.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.js';
+import { createChatsRouter } from './routes/chats.js';
 import { createDocumentsRouter, documentGroupsRouter } from './routes/documents.js';
 import { createGeminiProviders } from './services/ai/gemini.js';
 import type { AiProviders } from './services/ai/provider.js';
@@ -38,6 +39,7 @@ export function createApp(ai: AiProviders = createGeminiProviders()) {
   app.use('/api/auth', authRouter);
   app.use('/api/documents', createDocumentsRouter(ai));
   app.use('/api/document-groups', documentGroupsRouter);
+  app.use('/api/chats', createChatsRouter(ai));
 
   app.use(notFoundHandler);
   app.use(errorHandler);
