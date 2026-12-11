@@ -12,8 +12,13 @@ const envSchema = z.object({
     GEMINI_CHAT_MODEL: z.string().default('gemini-3.8-flash'),
     GEMINI_EMBED_MODEL: z.string().default('gemini-embedding-001'),
     GROQ_API_KEY: z.string().optional(),
+    // Shared secret the frontend proxy sends on every /api call. Required in production.
+    INTERNAL_API_KEY: z.string().min(32, 'INTERNAL_API_KEY must be at least 32 characters').optional(),
     // Ordered fallback list, tried left to right before Gemini.
     GROQ_CHAT_MODELS: z.string().default('openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b'),
+}).refine((value) => value.NODE_ENV !== 'production' || Boolean(value.INTERNAL_API_KEY), {
+    message: 'INTERNAL_API_KEY is required in production',
+    path: ['INTERNAL_API_KEY'],
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import { pool } from './db/pool.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { requireInternalKey } from './middleware/internalKey.js';
 import { authRouter } from './routes/auth.js';
 import { createChatsRouter } from './routes/chats.js';
 import { createDocumentsRouter, documentGroupsRouter } from './routes/documents.js';
@@ -36,6 +37,8 @@ export function createApp(ai: AiProviders = createAiProviders()) {
     }
   });
 
+  // Health stays open for uptime checks; everything after it needs the frontend's key.
+  app.use('/api', requireInternalKey);
   app.use('/api/auth', authRouter);
   app.use('/api/documents', createDocumentsRouter(ai));
   app.use('/api/document-groups', documentGroupsRouter);

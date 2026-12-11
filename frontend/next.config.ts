@@ -8,6 +8,8 @@ if (!backendUrl)
 const nextConfig: NextConfig = {
   experimental: {
     agentFeedback: true,
+    // proxy.ts buffers request bodies; the default 10mb would cut off uploads, which the backend allows up to 25 MB.
+    proxyClientMaxBodySize: "26mb",
   },
   turbopack: {
     rules: {
