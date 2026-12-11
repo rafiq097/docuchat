@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+// Sleeps resolve instantly so retry waits can be asserted without slowing the suite.
+const { sleepMock } = vi.hoisted(() => ({ sleepMock: vi.fn(async (_ms: number) => {}) }));
+vi.mock('node:timers/promises', () => ({ setTimeout: sleepMock }));
+
 // Fake keys only: fetch is mocked in every test, so nothing here reaches Groq or Gemini.
 vi.mock('../src/config/env.js', () => ({
   env: {
@@ -14,7 +18,7 @@ vi.mock('../src/config/env.js', () => ({
 }));
 
 const { createGroqLlm, toStrictJsonSchema } = await import('../src/services/ai/groq.js');
-const { createGeminiProviders } = await import('../src/services/ai/gemini.js');
+const { createGeminiProviders, planEmbeddingBatches } = await import('../src/services/ai/gemini.js');
 const { createFallbackLlm } = await import('../src/services/ai/index.js');
 const { fitEvidenceBudget } = await import('../src/services/ai/rag.js');
 const { AiBusyError } = await import('../src/errors.js');
@@ -34,6 +38,7 @@ const requestedModel = (call: number) => JSON.parse(String(fetchMock.mock.calls[
 
 beforeEach(() => {
   fetchMock.mockReset();
+  sleepMock.mockClear();
   vi.stubGlobal('fetch', fetchMock);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -114,6 +119,40 @@ describe('Gemini retry policy', () => {
 
     await expect(createGeminiProviders().llm.generateJson('system', 'user', answerSchema)).rejects.toThrow(/429/);
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Gemini embedding rate limits', () => {
+  const perMinuteLimit = () => json({ error: { code: 429, details: [{ retryDelay: '57s' }] } }, 429);
+  const embeddings = () => json({ embeddings: [{ values: new Array(768).fill(0.5) }] });
+
+  it('waits out a per-minute limit while ingesting a document', async () => {
+    fetchMock.mockResolvedValueOnce(perMinuteLimit()).mockResolvedValueOnce(embeddings());
+
+    await expect(createGeminiProviders().embeddings.embedBatch(['chunk'], 'RETRIEVAL_DOCUMENT')).resolves.toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sleepMock.mock.calls[0]?.[0]).toBeGreaterThanOrEqual(57_000);
+  });
+
+  it('fails fast on the same limit when a user is waiting on a question', async () => {
+    fetchMock.mockResolvedValue(perMinuteLimit());
+
+    await expect(createGeminiProviders().embeddings.embedBatch(['question'], 'RETRIEVAL_QUERY')).rejects.toThrow(/429/);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(sleepMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('embedding batch planning', () => {
+  it('splits by token budget so no single request exceeds the per-minute token limit', () => {
+    // Each text is about 6,000 tokens, so only two fit under the 15,000 token budget.
+    const texts = Array.from({ length: 5 }, () => 'x'.repeat(24_000));
+    expect(planEmbeddingBatches(texts).map((batch) => batch.length)).toEqual([2, 2, 1]);
+  });
+
+  it('still caps a batch at 50 small texts', () => {
+    const texts = Array.from({ length: 120 }, () => 'short chunk');
+    expect(planEmbeddingBatches(texts).map((batch) => batch.length)).toEqual([50, 50, 20]);
   });
 });
 

@@ -296,6 +296,11 @@ function DocumentRow({ group, onReview, onDelete }: DocumentRowProps) {
           <span className="truncate">{secondary}</span>
         </div>
       </div>
+      {latest.status === "processing" && (
+        <span aria-hidden className="pointer-events-none absolute inset-x-0 -bottom-px h-[2px] overflow-hidden">
+          <span className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-ink/50 animate-indeterminate motion-reduce:animate-none" />
+        </span>
+      )}
       <span className="hidden shrink-0 text-[13px] text-muted tabular-nums sm:block">
         {formatDate(latest.createdAt)}
       </span>

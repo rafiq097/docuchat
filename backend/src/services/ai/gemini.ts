@@ -3,15 +3,21 @@ import { z } from 'zod';
 import { env } from '../../config/env.js';
 import { type AiProviders, EMBEDDING_DIMENSIONS, type EmbeddingTaskType } from './provider.js';
 import { buildSummaryPrompts, summarySchema } from './summary.js';
+import { estimateTokens } from '../chunking/tableAwareChunker.js';
 import { normalize } from './vectors.js';
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const EMBED_BATCH_SIZE = 50;
+// The free tier also limits embedding input tokens per minute. A request larger than that limit can never
+// succeed however long we wait, so batches are capped well below it and later batches wait out the window.
+const EMBED_BATCH_TOKEN_BUDGET = 15_000;
 const MAX_ATTEMPTS = 5;
 const BASE_BACKOFF_MS = 1000;
 const REQUEST_TIMEOUT_MS = 60_000;
-// A 429 asking for a longer wait than this is treated as quota exhaustion, not a blip worth sleeping through.
-const MAX_RETRY_WAIT_MS = 15_000;
+// Longest 429 wait worth sleeping through. A user waiting on a chat answer gets a fast failure instead;
+// document ingestion runs in the background, so it can wait out a per-minute quota window.
+const INTERACTIVE_MAX_RETRY_WAIT_MS = 15_000;
+const BACKGROUND_MAX_RETRY_WAIT_MS = 90_000;
 
 const embedResponseSchema = z.object({
   embeddings: z.array(z.object({ values: z.array(z.number()).length(EMBEDDING_DIMENSIONS) })),
@@ -35,18 +41,22 @@ class GeminiRequestError extends Error {
   readonly dailyQuota: boolean;
 
   constructor(readonly status: number, body: string) {
-    super(`Gemini request failed with ${status}: ${body.slice(0, 300)}`);
+    // Name the exact quota that was hit; the generic message alone does not say which limit it was.
+    const quotaId = /"quotaId":\s*"([^"]+)"/.exec(body)?.[1];
+    const quotaValue = /"quotaValue":\s*"([^"]+)"/.exec(body)?.[1];
+    const quota = quotaId ? ` (quota ${quotaId}, limit ${quotaValue ?? 'unknown'})` : '';
+    super(`Gemini request failed with ${status}${quota}: ${body.slice(0, 300)}`);
     const retryDelay = /"retryDelay":\s*"(\d+(?:\.\d+)?)s"/.exec(body)?.[1];
     this.retryAfterMs = retryDelay ? Number(retryDelay) * 1000 : undefined;
     this.dailyQuota = /PerDay/i.test(body);
   }
 }
 
-function isRetryable(err: unknown): boolean {
+function isRetryable(err: unknown, maxRetryWaitMs: number): boolean {
   if (err instanceof GeminiRequestError) {
-    // A daily quota or a long suggested wait cannot clear within our backoff window, so fail fast.
+    // A daily quota or a wait longer than the caller can afford will not clear in time, so fail fast.
     if (err.status === 429)
-      return !err.dailyQuota && (err.retryAfterMs ?? 0) <= MAX_RETRY_WAIT_MS;
+      return !err.dailyQuota && (err.retryAfterMs ?? 0) <= maxRetryWaitMs;
     return err.status >= 500;
   }
   // Network failures and timeouts surface as TypeError / DOMException from fetch.
@@ -69,12 +79,12 @@ async function postOnce(path: string, body: unknown): Promise<unknown> {
   return response.json();
 }
 
-async function post(path: string, body: unknown): Promise<unknown> {
+async function post(path: string, body: unknown, maxRetryWaitMs = INTERACTIVE_MAX_RETRY_WAIT_MS): Promise<unknown> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await postOnce(path, body);
     } catch (err) {
-      if (attempt >= MAX_ATTEMPTS || !isRetryable(err))
+      if (attempt >= MAX_ATTEMPTS || !isRetryable(err, maxRetryWaitMs))
         throw err;
       // Exponential backoff (1s, 2s, 4s, 8s) plus jitter so parallel workers do not retry in lockstep,
       // stretched to the server's suggested delay when it gives one.
@@ -85,11 +95,31 @@ async function post(path: string, body: unknown): Promise<unknown> {
   }
 }
 
+/** Groups texts in order so each request stays within both the item limit and the token budget. */
+export function planEmbeddingBatches(texts: string[]): string[][] {
+  const batches: string[][] = [];
+  let current: string[] = [];
+  let currentTokens = 0;
+  for (const text of texts) {
+    const tokens = estimateTokens(text);
+    if (current.length && (current.length === EMBED_BATCH_SIZE || currentTokens + tokens > EMBED_BATCH_TOKEN_BUDGET)) {
+      batches.push(current);
+      current = [];
+      currentTokens = 0;
+    }
+    current.push(text);
+    currentTokens += tokens;
+  }
+  if (current.length)
+    batches.push(current);
+  return batches;
+}
+
 async function embedBatch(texts: string[], taskType: EmbeddingTaskType): Promise<number[][]> {
   const model = env.GEMINI_EMBED_MODEL;
   const vectors: number[][] = [];
-  for (let start = 0; start < texts.length; start += EMBED_BATCH_SIZE) {
-    const batch = texts.slice(start, start + EMBED_BATCH_SIZE);
+  const maxRetryWaitMs = taskType === 'RETRIEVAL_DOCUMENT' ? BACKGROUND_MAX_RETRY_WAIT_MS : INTERACTIVE_MAX_RETRY_WAIT_MS;
+  for (const batch of planEmbeddingBatches(texts)) {
     const raw = await post(`${model}:batchEmbedContents`, {
       requests: batch.map((text) => ({
         model: `models/${model}`,
@@ -97,7 +127,7 @@ async function embedBatch(texts: string[], taskType: EmbeddingTaskType): Promise
         taskType,
         outputDimensionality: EMBEDDING_DIMENSIONS,
       })),
-    });
+    }, maxRetryWaitMs);
     const { embeddings } = embedResponseSchema.parse(raw);
     if (embeddings.length !== batch.length)
       throw new Error(`Gemini returned ${embeddings.length} embeddings for ${batch.length} inputs`);

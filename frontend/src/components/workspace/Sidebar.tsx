@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Files, LogOut, Moon, PanelLeft, SquarePen, Sun, Trash2, UserX } from "lucide-react";
+import { ChevronsUpDown, Ellipsis, Files, LogOut, Moon, PanelLeft, SquarePen, Sun, Trash2, UserX, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -33,11 +33,14 @@ export function Sidebar({ mobileOpen, onMobileClose }: SidebarProps) {
         <Link href="/chat" className={`ml-1 ${label}`}>
           <Logo />
         </Link>
-        <IconButton label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleSidebar} className="hidden lg:inline-flex">
-          <PanelLeft size={17} />
-        </IconButton>
+        {/* Wrapped because IconButton's own inline-flex would override a plain "hidden" class. */}
+        <div className="hidden lg:block">
+          <IconButton label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleSidebar}>
+            <PanelLeft size={17} />
+          </IconButton>
+        </div>
         <IconButton label="Close menu" onClick={onMobileClose} className="lg:hidden">
-          <PanelLeft size={17} />
+          <X size={18} />
         </IconButton>
       </div>
 
@@ -185,6 +188,7 @@ function AccountMenu({ collapsed }: { collapsed: boolean }) {
               {initial}
             </span>
             <span className={`min-w-0 flex-1 truncate text-[13.5px] text-ink-2 ${collapsed ? "lg:hidden" : ""}`}>{user.email}</span>
+            <ChevronsUpDown size={15} className={`shrink-0 text-muted ${collapsed ? "lg:hidden" : ""}`} />
           </>
         }
         header={<p className="truncate px-2.5 pt-1.5 pb-2 text-[12.5px] text-muted">{user.email}</p>}
