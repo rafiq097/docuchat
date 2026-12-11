@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
+import { MulterError } from 'multer';
 import { ZodError } from 'zod';
 import { AppError, NotFoundError } from '../errors.js';
 
@@ -19,6 +20,17 @@ function isClientHttpError(err: unknown): err is Error & { status: number } {
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   if (err instanceof AppError) {
     res.status(err.statusCode).json({ error: { code: err.code, message: err.message } });
+    return;
+  }
+
+  if (err instanceof MulterError) {
+    const tooLarge = err.code === 'LIMIT_FILE_SIZE';
+    res.status(tooLarge ? 413 : 400).json({
+      error: {
+        code: tooLarge ? 'FILE_TOO_LARGE' : 'VALIDATION_ERROR',
+        message: tooLarge ? 'File exceeds the 25 MB upload limit.' : err.message,
+      },
+    });
     return;
   }
 

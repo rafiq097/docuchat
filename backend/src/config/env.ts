@@ -9,7 +9,7 @@ const envSchema = z.object({
     CORS_ORIGIN: z.string().default('http://localhost:3000'),
     UPLOAD_DIR: z.string().default('./uploads'),
     GEMINI_API_KEY: z.string().optional(),
-    GEMINI_CHAT_MODEL: z.string().default('gemini-2.5-flash'),
+    GEMINI_CHAT_MODEL: z.string().default('gemini-3.8-flash'),
     GEMINI_EMBED_MODEL: z.string().default('gemini-embedding-001'),
 });
 

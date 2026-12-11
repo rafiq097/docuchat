@@ -6,8 +6,11 @@ import { env } from './config/env.js';
 import { pool } from './db/pool.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.js';
+import { createDocumentsRouter, documentGroupsRouter } from './routes/documents.js';
+import { createGeminiProviders } from './services/ai/gemini.js';
+import type { AiProviders } from './services/ai/provider.js';
 
-export function createApp() {
+export function createApp(ai: AiProviders = createGeminiProviders()) {
   const app = express();
 
   app.set('trust proxy', 1); // Required behind Caddy reverse proxy on EC2
@@ -33,6 +36,8 @@ export function createApp() {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/documents', createDocumentsRouter(ai));
+  app.use('/api/document-groups', documentGroupsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
