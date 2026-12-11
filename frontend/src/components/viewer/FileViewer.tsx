@@ -59,7 +59,9 @@ export function FileViewer({
       }
 
       const response = await fetch(fileUrl);
-      if (!response.ok) throw new Error("The file could not be loaded.");
+      // The record loaded above, so a 404 here means the stored file itself is missing on this server.
+      if (!response.ok)
+        throw new Error(response.status === 404 ? "The original file is missing on this server." : "The file could not be loaded.");
       if (isText) {
         const text = await response.text();
         if (!cancelled) setContent({ kind: "text", text });
