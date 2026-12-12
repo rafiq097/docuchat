@@ -60,18 +60,25 @@ export function MessageItem({ message }: { message: Message }) {
   );
 }
 
+// The preview is about this tall; a chip closer than this to the top of the chat opens it below instead.
+const PREVIEW_FLIP_PX = 220;
+
 /** A citation chip; hovering or focusing it previews the source, clicking opens the sources panel. */
-function CitationChip({
-  citation,
-  active,
-  onOpen,
-}: {
-  citation: Citation;
-  active: boolean;
-  onOpen: () => void;
-}) {
+function CitationChip({ citation, active, onOpen }: { citation: Citation; active: boolean; onOpen: () => void }) {
+  const [below, setBelow] = useState(false);
+  const choosePlacement = (element: HTMLElement) => {
+    const scroller = element.closest(".overflow-y-auto");
+    const topLimit = scroller ? scroller.getBoundingClientRect().top : 0;
+    setBelow(element.getBoundingClientRect().top - topLimit < PREVIEW_FLIP_PX);
+  };
+  const placement = below ? "top-full mt-2 -translate-y-1" : "bottom-full mb-2 translate-y-1";
+
   return (
-    <span className="group/cite relative inline-block">
+    <span
+      className="group/cite relative inline-block"
+      onMouseEnter={(event) => choosePlacement(event.currentTarget)}
+      onFocus={(event) => choosePlacement(event.currentTarget)}
+    >
       <button
         type="button"
         onClick={onOpen}
@@ -82,18 +89,14 @@ function CitationChip({
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none invisible absolute bottom-full left-1/2 z-30 mb-2 w-[300px] -translate-x-1/2 translate-y-1 rounded-xl border border-line bg-raised p-3 text-left opacity-0 shadow-pop transition duration-150 group-hover/cite:visible group-hover/cite:translate-y-0 group-hover/cite:opacity-100 group-focus-within/cite:visible group-focus-within/cite:translate-y-0 group-focus-within/cite:opacity-100"
+        className={`pointer-events-none invisible absolute left-1/2 z-30 w-[300px] -translate-x-1/2 rounded-xl border border-line bg-raised p-3 text-left opacity-0 shadow-pop transition duration-150 group-hover/cite:visible group-hover/cite:translate-y-0 group-hover/cite:opacity-100 group-focus-within/cite:visible group-focus-within/cite:translate-y-0 group-focus-within/cite:opacity-100 ${placement}`}
       >
         <span className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
           <FileText size={13} className="shrink-0 text-link" />
           <span className="truncate">{citation.filename}</span>
         </span>
-        <span className="mt-0.5 block text-[11.5px] text-muted">
-          {locationLabel(citation)}
-        </span>
-        <span className="mt-2 block text-[12.5px] leading-relaxed text-ink-2">
-          {previewText(citation.snippet)}
-        </span>
+        <span className="mt-0.5 block text-[11.5px] text-muted">{locationLabel(citation)}</span>
+        <span className="mt-2 block text-[12.5px] leading-relaxed text-ink-2">{previewText(citation.snippet)}</span>
       </span>
     </span>
   );

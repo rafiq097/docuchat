@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import { documentViewUrl, errorMessage, request } from "@/lib/api";
 import { documentFacts, formatDate, plural } from "@/lib/format";
 import type { DocumentGroup, DocumentVersion } from "@/lib/types";
@@ -39,6 +39,19 @@ const backLink = (
     Documents
   </Link>
 );
+
+/**
+ * File names like "Brightline_Services_Agreement.pdf" have no spaces, so the browser would split them at an
+ * arbitrary letter. A <wbr> after each "_", "-" or "." lets long names wrap at those natural points instead.
+ */
+function withBreakPoints(name: string) {
+  return name.split(/(?<=[_.-])/).map((part, index) => (
+    <Fragment key={index}>
+      {part}
+      <wbr />
+    </Fragment>
+  ));
+}
 
 export function DocumentDetail({ groupId }: { groupId: string }) {
   const { groups } = useWorkspace();
@@ -138,7 +151,7 @@ function GroupDetail({ group }: { group: DocumentGroup }) {
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <h1 className="text-[24px] leading-tight font-semibold tracking-[-0.025em] break-words">
-                {group.name}
+                {withBreakPoints(group.name)}
               </h1>
               {current && (
                 <p className="mt-2 flex items-center gap-2 text-[13.5px] text-muted">
