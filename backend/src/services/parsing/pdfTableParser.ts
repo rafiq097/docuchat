@@ -30,6 +30,8 @@ const COLUMN_GAP_EM = 1.2;
 const HEADING_SIZE_RATIO = 1.25;
 const HEADING_MAX_CHARS = 120;
 const COLUMN_X_TOLERANCE = 4;
+// A printed page label alone on a line: "7", "xii", "Page 3", "3 of 40", "- 3 -".
+const PAGE_LABEL_LINE = /^[-\u2013\s]*(page\s+)?(\d{1,4}|[ivxlcdm]{1,7})(\s*(of|\/)\s*\d{1,4})?[-\u2013\s]*$/i;
 
 function groupIntoLines(glyphs: Glyph[]): Glyph[][] {
   const sorted = [...glyphs].sort((a, b) => b.y - a.y || a.x - b.x);
@@ -99,6 +101,16 @@ function buildTable(lines: Line[]): string | null {
     rows.push(cells);
   }
   return toMarkdownTable(rows);
+}
+
+/**
+ * Drops a page-number header or footer (first or last line of the page). Left in, it lands mid-sentence in
+ * chunk text and adds noise to both embeddings and keyword search.
+ */
+function dropPageLabels(lines: Line[]): Line[] {
+  const isLabel = (line: Line | undefined) => line !== undefined && PAGE_LABEL_LINE.test(lineText(line).trim());
+  const trimmed = isLabel(lines.at(-1)) ? lines.slice(0, -1) : lines;
+  return isLabel(trimmed[0]) ? trimmed.slice(1) : trimmed;
 }
 
 function linesToBlocks(lines: Line[], bodyFontSize: number): ParsedBlock[] {
@@ -180,7 +192,7 @@ export async function parsePdf(buffer: Buffer): Promise<ParsedDocument> {
             }]
           : [],
       );
-      linesByPage.push(groupIntoLines(glyphs).map(toLine));
+      linesByPage.push(dropPageLabels(groupIntoLines(glyphs).map(toLine)));
       page.cleanup();
     }
 
