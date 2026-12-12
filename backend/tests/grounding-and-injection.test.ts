@@ -63,6 +63,15 @@ describe('grounded answers', () => {
     expect(res.body.assistantMessage.citations).toHaveLength(1);
   });
 
+  it('keeps a correct answer whose sources are listed in cited_chunk_ids but not marked inline', async () => {
+    mock.respondWith(() => ({ answer: 'Hotels are capped at 150 euros per night.', cited_chunk_ids: [1], abstained: false }));
+
+    const res = await ask(app, user, thread, 'What is the hotel limit per night?');
+
+    expect(res.body.assistantMessage).toMatchObject({ abstained: false, content: 'Hotels are capped at 150 euros per night [1].' });
+    expect(res.body.assistantMessage.citations).toHaveLength(1);
+  });
+
   it('downgrades an uncited factual answer to an abstention', async () => {
     mock.respondWith(() => ({ answer: 'Hotels are capped at 500 euros.', cited_chunk_ids: [], abstained: false }));
 

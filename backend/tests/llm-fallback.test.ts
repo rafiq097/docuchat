@@ -174,9 +174,10 @@ describe('evidence token budget', () => {
     content: 'x'.repeat(characters), similarity: 0.8, ftsMatch: false,
   });
 
-  it('keeps at most 6 chunks and skips one that would overflow the budget', () => {
+  it('keeps at most 10 chunks and skips one that would overflow the budget', () => {
     // 4,000 characters is about 1,000 tokens; the 8,000-character table chunk would push past 3,500.
-    const chunks = [chunk(1, 4000), chunk(2, 4000), chunk(3, 8000), chunk(4, 400), chunk(5, 400), chunk(6, 400), chunk(7, 400), chunk(8, 400)];
-    expect(fitEvidenceBudget(chunks).map((kept) => kept.chunkId)).toEqual(['1', '2', '4', '5', '6', '7']);
+    const small = Array.from({ length: 10 }, (_unused, offset) => chunk(4 + offset, 400));
+    const chunks = [chunk(1, 4000), chunk(2, 4000), chunk(3, 8000), ...small];
+    expect(fitEvidenceBudget(chunks).map((kept) => kept.chunkId)).toEqual(['1', '2', '4', '5', '6', '7', '8', '9', '10', '11']);
   });
 });

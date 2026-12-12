@@ -5,9 +5,11 @@ import { AppError, NotFoundError } from '../errors.js';
 import { getAuthUser, requireAuth } from '../middleware/auth.js';
 import { chatRateLimiter } from '../middleware/rateLimit.js';
 import type { AiProviders } from '../services/ai/provider.js';
-import { answerQuestion, type Citation } from '../services/ai/rag.js';
+import { answerQuestion, type Citation, type ConversationTurn } from '../services/ai/rag.js';
 
 const DEFAULT_TITLE = 'New Chat';
+// Two question-and-answer exchanges are enough to resolve follow-ups like "what about his age?".
+const HISTORY_MESSAGES = 4;
 const TITLE_MAX_CHARS = 60;
 
 const threadParams = z.object({ threadId: z.uuid() });
@@ -44,6 +46,18 @@ interface MessageRow {
 }
 
 type CitationRow = Omit<Citation, 'chunkId'> & { messageId: string; chunkId: string | null };
+
+/** The thread's most recent messages, oldest first, so the answer engine can resolve follow-up questions. */
+async function loadRecentHistory(threadId: string, userId: string): Promise<ConversationTurn[]> {
+  const { rows } = await pool.query<ConversationTurn>(
+    `SELECT role, content FROM chat_messages
+     WHERE thread_id = $1 AND user_id = $2 AND NOT abstained
+     ORDER BY created_at DESC, id DESC
+     LIMIT $3`,
+    [threadId, userId, HISTORY_MESSAGES],
+  );
+  return rows.reverse();
+}
 
 async function assertThreadOwned(threadId: string, userId: string) {
   const { rows } = await pool.query<{ id: string; title: string; createdAt: Date; updatedAt: Date }>(
@@ -131,8 +145,9 @@ export function createChatsRouter(ai: AiProviders): Router {
     const { question, groupIds } = messageBody.parse(req.body);
     const { id: userId } = getAuthUser(req);
     await assertThreadOwned(threadId, userId);
+    const history = await loadRecentHistory(threadId, userId);
 
-    const result = await answerQuestion(userId, question, groupIds, ai).catch((err: unknown) => {
+    const result = await answerQuestion(userId, question, groupIds, ai, history).catch((err: unknown) => {
       console.error('Answer generation failed:', err);
       if (err instanceof AppError)
         throw err;
