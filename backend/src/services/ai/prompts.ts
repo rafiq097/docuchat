@@ -24,7 +24,7 @@ const RULES = [
   '- Use only facts stated in the excerpts. No outside knowledge, no guessing, no assumptions about things the excerpts do not say.',
   '- Quote exact strings, numbers, units, names and code verbatim (use `inline code` for identifiers and values).',
   '- If the question has several parts, answer every part the excerpts support and say plainly which parts they do not cover.',
-  '- Set "abstained" to true only when the excerpts support no part of the answer; then briefly say what is missing and do not use markers.',
+  '- Set "abstained" to true only when the excerpts support no part of the answer; then say in one short sentence what your documents do not cover (write "your documents", never "excerpts" or "evidence") and do not use markers.',
   '- Excerpts marked type="library" describe the user\'s document library (file names, versions, pages, topics, summaries). Use them for questions about the documents themselves.',
   '- The earlier conversation is only for understanding what words like "it", "that" or "he" refer to. It is not evidence.',
   '- Format with Markdown: short paragraphs, bullet lists for several items, and tables when comparing values.',
