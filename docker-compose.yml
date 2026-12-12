@@ -1,0 +1,56 @@
+# One-command local stack: Postgres with pgvector, the Express API and the Next.js web app.
+#   1. Put GEMINI_API_KEY (and optionally GROQ_API_KEY) in a .env file next to this file.
+#   2. docker compose up --build
+#   3. Open http://localhost:3000
+# Only the web app is published; the API and database stay on the private compose network.
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: docuchat
+      POSTGRES_PASSWORD: docuchat
+      POSTGRES_DB: docuchat
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docuchat -d docuchat"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  backend:
+    build: ./backend
+    environment:
+      # Local http: "development" keeps the session cookie usable on http://localhost (production marks it Secure).
+      NODE_ENV: development
+      PORT: 5000
+      TRUST_PROXY_HOPS: 1
+      DATABASE_URL: postgres://docuchat:docuchat@db:5432/docuchat
+      JWT_SECRET: ${JWT_SECRET:-local-docker-only-jwt-secret-change-me-0123456789}
+      CORS_ORIGIN: http://localhost:3000
+      UPLOAD_DIR: /data/uploads
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY in a .env file next to docker-compose.yml}
+      # Optional. Empty means Gemini answers every question.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        BACKEND_URL: http://backend:5000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  uploads:
