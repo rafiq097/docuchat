@@ -10,7 +10,7 @@ const variants: Record<Variant, string> = {
 };
 
 export const iconButtonClass =
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-fill hover:text-ink";
+  "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition hover:bg-fill hover:text-ink disabled:pointer-events-none disabled:opacity-30";
 
 /** Button look for links that should match Button, such as ones opening a new tab. */
 export const buttonClass = (variant: Variant = "secondary") =>

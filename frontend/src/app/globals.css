@@ -86,12 +86,24 @@
     line-height: 1.5;
   }
 
+  /* Thin, quiet scrollbars: visible enough to show there is more, never heavy. */
   * {
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--fill-2) transparent;
   }
 
   *::-webkit-scrollbar {
-    display: none;
+    width: 8px;
+    height: 8px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--fill-2);
+    border-radius: 8px;
+  }
+
+  ::selection {
+    background: var(--link-soft);
   }
 
   :focus-visible {
@@ -149,10 +161,62 @@
 
   .answer code {
     font-family: var(--font-mono);
-    font-size: 0.88em;
-    padding: 0.1em 0.35em;
-    border-radius: 4px;
+    font-size: 0.86em;
+    padding: 0.12em 0.4em;
+    border-radius: 5px;
+    background: var(--fill-2);
+    color: var(--ink);
+  }
+
+  .answer blockquote {
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .answer hr {
+    border-color: var(--line);
+  }
+
+  .code-block {
+    overflow: hidden;
+    border-radius: 12px;
+    border: 1px solid var(--line);
     background: var(--fill);
+  }
+
+  .code-block pre {
+    overflow-x: auto;
+    padding: 2px 14px 14px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .code-block pre code {
+    padding: 0;
+    background: none;
+    font-size: inherit;
+  }
+
+  /* Source excerpt in the sources panel: a soft card, no accent bar. */
+  .snippet-card {
+    border-radius: 14px;
+    background: var(--fill);
+    padding: 16px 18px;
+  }
+
+  .snippet-card .md-table th,
+  .snippet-card .md-table td {
+    font-size: 12.5px;
+  }
+
+  /* Animated text sheen for the "reading your documents" state. */
+  .shimmer-text {
+    background: linear-gradient(90deg, var(--muted) 0%, var(--ink) 50%, var(--muted) 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 1.8s linear infinite;
   }
 
   .md-table {
@@ -214,10 +278,32 @@
   }
 }
 
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
 @keyframes indeterminate {
   from {
     transform: translateX(-100%);
   }
+
   to {
     transform: translateX(300%);
   }
