@@ -172,7 +172,7 @@ function ProductPreview() {
             <p className="mt-0.5 font-mono text-[11px] text-muted">
               v3, page 12
             </p>
-            <p className="mt-3 border-l-2 border-link pl-2.5 text-[12px] leading-relaxed text-ink-2">
+            <p className="mt-3 rounded-lg bg-fill px-3 py-2.5 text-[12px] leading-relaxed text-ink-2">
               Either party may end the engagement with{" "}
               <span className="bg-link-soft text-ink">
                 thirty (30) days written notice
