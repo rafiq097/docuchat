@@ -22,6 +22,10 @@ const envSchema = z.object({
     ),
     // Ordered fallback list, tried left to right before Gemini.
     GROQ_CHAT_MODELS: z.string().default('openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b'),
+    // Local debugging: log retrieval candidates, evidence and raw LLM output per question (see ragTrace.ts).
+    // Only the exact string "true" enables it, so "false" or a blank value stays off.
+    RAG_TRACE: z.preprocess((value) => value === 'true', z.boolean()),
+    RAG_TRACE_DIR: z.string().default('./rag-traces'),
 }).refine((value) => value.NODE_ENV !== 'production' || Boolean(value.INTERNAL_API_KEY), {
     message: 'INTERNAL_API_KEY is required in production',
     path: ['INTERNAL_API_KEY'],

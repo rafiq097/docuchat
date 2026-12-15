@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { appendCitedIds, type Citation, stripMarkers, verifyCitations } from './citations.js';
 import { buildPrompts, type ConversationTurn } from './prompts.js';
 import type { AiProviders } from './provider.js';
+import { type RagTracer, startRagTrace } from './ragTrace.js';
 import {
   type EvidenceItem,
   fitEvidenceBudget,
@@ -51,22 +52,32 @@ const llmAnswerSchema = z.object({
 
 const abstention = (answer = ABSTAIN_MESSAGE): RagAnswer => ({ answer, citations: [], abstained: true });
 
+/** One answer pass: the question, its evidence, the thread history and where to trace it. */
+interface AnswerPass {
+  question: string;
+  evidence: EvidenceItem[];
+  history: ConversationTurn[];
+  tracer: RagTracer;
+  name: 'first' | 'second';
+}
+
 /** One LLM call over a fixed evidence set, with server-side citation verification. */
-async function answerFromEvidence(
-  question: string,
-  evidence: EvidenceItem[],
-  history: ConversationTurn[],
-  ai: AiProviders,
-): Promise<RagAnswer> {
+async function answerFromEvidence({ question, evidence, history, tracer, name }: AnswerPass, ai: AiProviders): Promise<RagAnswer> {
+  const tracePass = tracer.pass(name, evidence);
   const { systemPrompt, userPrompt } = buildPrompts(question, evidence, randomBytes(8).toString('hex'), history);
   const raw = await ai.llm.generateJson(systemPrompt, userPrompt, llmAnswerSchema);
-  if (raw.abstained)
-    return abstention(stripMarkers(raw.answer) || ABSTAIN_MESSAGE);
-
-  const cited = appendCitedIds(raw.answer, raw.cited_chunk_ids, evidence.length);
-  const verified = verifyCitations(cited, evidence);
-  // A factual answer with no surviving citation is treated as unsupported.
-  return verified.citations.length ? { ...verified, abstained: false } : abstention();
+  let result: RagAnswer;
+  if (raw.abstained) {
+    result = abstention(stripMarkers(raw.answer) || ABSTAIN_MESSAGE);
+  } else {
+    const cited = appendCitedIds(raw.answer, raw.cited_chunk_ids, evidence.length);
+    const verified = verifyCitations(cited, evidence);
+    // A factual answer with no surviving citation is treated as unsupported.
+    result = verified.citations.length ? { ...verified, abstained: false } : abstention();
+  }
+  if (tracePass)
+    Object.assign(tracePass, { rawLlm: raw, verifiedAnswer: result.answer, citationCount: result.citations.length, abstained: result.abstained });
+  return result;
 }
 
 /**
@@ -100,28 +111,28 @@ async function buildFirstPassEvidence(userId: string, candidates: RetrievedChunk
   return fitEvidenceBudget([...unique.values()]);
 }
 
-/**
- * Answers a question strictly from the user's active documents (optionally limited to groupIds). Abstains
- * without calling the LLM when nothing relevant is retrieved, and takes a second look at lower-ranked chunks
- * before abstaining when the first pass found no answer.
- */
-export async function answerQuestion(
+/** The retrieve, gate, first pass and second look pipeline behind answerQuestion. */
+async function runPipeline(
   userId: string,
   question: string,
   groupIds: string[] | undefined,
   ai: AiProviders,
-  history: ConversationTurn[] = [],
+  history: ConversationTurn[],
+  tracer: RagTracer,
 ): Promise<RagAnswer> {
   const candidates = await retrieveCandidates(userId, question, groupIds, history, ai);
+  tracer.candidates(candidates);
   const library = LIBRARY_QUESTION.test(question) ? await loadLibraryOverview(userId, groupIds) : [];
 
   const maxSimilarity = Math.max(0, ...candidates.map((chunk) => chunk.similarity));
-  const relevant = candidates.length > 0 && (maxSimilarity >= MIN_VECTOR_SIMILARITY || candidates.some((chunk) => chunk.ftsMatch));
+  const anyFtsMatch = candidates.some((chunk) => chunk.ftsMatch);
+  const relevant = candidates.length > 0 && (maxSimilarity >= MIN_VECTOR_SIMILARITY || anyFtsMatch);
+  tracer.gate({ maxSimilarity, minSimilarity: MIN_VECTOR_SIMILARITY, anyFtsMatch, libraryItems: library.length, passed: relevant || library.length > 0 });
   if (!relevant && !library.length)
     return abstention();
 
   const firstEvidence = await buildFirstPassEvidence(userId, candidates);
-  const first = await answerFromEvidence(question, [...firstEvidence, ...library], history, ai);
+  const first = await answerFromEvidence({ question, evidence: [...firstEvidence, ...library], history, tracer, name: 'first' }, ai);
   if (!first.abstained)
     return first;
 
@@ -130,6 +141,25 @@ export async function answerQuestion(
   const unseen = candidates.filter((chunk) => !seen.has(chunk.chunkId));
   if (!unseen.length)
     return first;
-  const second = await answerFromEvidence(question, fitEvidenceBudget([...candidates.slice(0, 1), ...unseen]), history, ai);
+  const secondEvidence = fitEvidenceBudget([...candidates.slice(0, 1), ...unseen]);
+  const second = await answerFromEvidence({ question, evidence: secondEvidence, history, tracer, name: 'second' }, ai);
   return second.abstained ? first : second;
+}
+
+/**
+ * Answers a question strictly from the user's active documents (optionally limited to groupIds). Abstains
+ * without calling the LLM when nothing relevant is retrieved, and takes a second look at lower-ranked chunks
+ * before abstaining when the first pass found no answer. With RAG_TRACE on, every step is recorded.
+ */
+export async function answerQuestion(
+  userId: string,
+  question: string,
+  groupIds: string[] | undefined,
+  ai: AiProviders,
+  history: ConversationTurn[] = [],
+): Promise<RagAnswer> {
+  const tracer = startRagTrace(question);
+  const result = await tracer.run(() => runPipeline(userId, question, groupIds, ai, history, tracer));
+  tracer.finish(result.answer, result.abstained, result.citations);
+  return result;
 }

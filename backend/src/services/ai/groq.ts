@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import { AiBusyError } from '../../errors.js';
 import type { LLMProvider } from './provider.js';
+import { noteModelUsed } from './ragTrace.js';
 import { buildSummaryPrompts, summarySchema } from './summary.js';
 
 const API_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -140,7 +141,9 @@ export function createGroqLlm({ apiKey, models, wait = sleep }: GroqOptions): LL
           continue;
         }
         try {
-          return await callModel(model, systemPrompt, userPrompt, schema, maxTokens);
+          const result = await callModel(model, systemPrompt, userPrompt, schema, maxTokens);
+          noteModelUsed(`groq:${model}`);
+          return result;
         } catch (err) {
           console.warn(`Groq model ${model} failed, trying the next one:`, err instanceof Error ? err.message : err);
           if (err instanceof GroqRequestError) {

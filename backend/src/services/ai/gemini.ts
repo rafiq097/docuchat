@@ -4,6 +4,7 @@ import { env } from '../../config/env.js';
 import { type AiProviders, EMBEDDING_DIMENSIONS, type EmbeddingTaskType } from './provider.js';
 import { buildSummaryPrompts, summarySchema } from './summary.js';
 import { estimateTokens } from '../chunking/tableAwareChunker.js';
+import { noteModelUsed } from './ragTrace.js';
 import { normalize } from './vectors.js';
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -154,7 +155,9 @@ async function generateJson<T>(systemPrompt: string, userPrompt: string, schema:
     .join('');
   if (!text)
     throw new Error(`Gemini returned no content (finishReason: ${candidate?.finishReason ?? 'unknown'})`);
-  return schema.parse(JSON.parse(text));
+  const parsed = schema.parse(JSON.parse(text));
+  noteModelUsed(`gemini:${env.GEMINI_CHAT_MODEL}`);
+  return parsed;
 }
 
 async function summarizeDocument(sampleText: string) {

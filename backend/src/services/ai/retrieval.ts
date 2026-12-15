@@ -16,8 +16,17 @@ export interface EvidenceItem {
   ftsMatch: boolean;
 }
 
-/** A chunk returned by hybrid search; always backed by a real chunk row. */
-export type RetrievedChunk = EvidenceItem & { chunkId: string };
+/**
+ * A chunk returned by hybrid search; always backed by a real chunk row. The rank fields come from search and
+ * are only read by the RAG trace (null rank: that retriever missed the chunk; absent: a neighbour chunk).
+ */
+export type RetrievedChunk = EvidenceItem & {
+  chunkId: string;
+  chunkIndex?: number;
+  vectorRank?: number | null;
+  ftsRank?: number | null;
+  fusedScore?: number;
+};
 
 const CANDIDATES_PER_RETRIEVER = 24;
 // Enough candidates for a first answer pass plus a "second look" pass over the lower-ranked ones.
@@ -48,7 +57,7 @@ export async function searchChunks(
 ): Promise<RetrievedChunk[]> {
   const { rows } = await pool.query<RetrievedChunk>(
     `WITH scoped AS (
-       SELECT c.id, c.document_id, c.page_number, c.content, c.embedding, c.tsv, d.filename, d.version
+       SELECT c.id, c.document_id, c.chunk_index, c.page_number, c.content, c.embedding, c.tsv, d.filename, d.version
        FROM document_chunks c
        JOIN documents d ON d.id = c.document_id AND d.user_id = $1
        WHERE c.user_id = $1 AND d.is_active = true AND d.status = 'ready'
@@ -91,13 +100,17 @@ export async function searchChunks(
        SELECT COALESCE(v.id, f.id) AS id,
               COALESCE(1.0 / ($6 + v.rank), 0) + COALESCE(1.0 / ($6 + f.rank), 0) AS score,
               LEAST(v.rank, f.rank) <= $8 AS top_of_a_list,
-              f.id IS NOT NULL AS fts_match
+              f.id IS NOT NULL AS fts_match,
+              v.rank AS vector_rank,
+              f.rank AS fts_rank
        FROM vector_hits v
        FULL OUTER JOIN fts_hits f ON f.id = v.id
      )
      SELECT s.id AS "chunkId", s.document_id AS "documentId", s.filename, s.version,
-            s.page_number AS "pageNumber", s.content,
-            1 - (s.embedding <=> $2::vector) AS similarity, fused.fts_match AS "ftsMatch"
+            s.chunk_index AS "chunkIndex", s.page_number AS "pageNumber", s.content,
+            1 - (s.embedding <=> $2::vector) AS similarity, fused.fts_match AS "ftsMatch",
+            -- Cast so pg returns numbers, not bigint/numeric strings.
+            fused.vector_rank::int AS "vectorRank", fused.fts_rank::int AS "ftsRank", fused.score::float8 AS "fusedScore"
      FROM fused
      JOIN scoped s ON s.id = fused.id
      -- A chunk in the top few of either list always comes first: plain RRF lets chunks that are mediocre in both
@@ -163,7 +176,7 @@ export async function loadNeighbors(userId: string, anchors: RetrievedChunk[]): 
   // Neighbours carry no question similarity of their own, so it is reported as 0.
   const { rows } = await pool.query<RetrievedChunk>(
     `SELECT DISTINCT ON (n.id) n.id AS "chunkId", n.document_id AS "documentId", d.filename, d.version,
-            n.page_number AS "pageNumber", n.content, 0::float8 AS similarity, false AS "ftsMatch"
+            n.chunk_index AS "chunkIndex", n.page_number AS "pageNumber", n.content, 0::float8 AS similarity, false AS "ftsMatch"
      FROM document_chunks a
      JOIN document_chunks n ON n.document_id = a.document_id AND n.user_id = $1
        AND n.chunk_index IN (a.chunk_index - 1, a.chunk_index + 1)
