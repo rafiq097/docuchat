@@ -27,7 +27,8 @@ export async function recoverStuckDocuments(): Promise<number> {
   return rowCount ?? 0;
 }
 
-function sanitizePages(pages: ParsedPage[]) {
+/** Strips invisible characters and runs the injection scanner on every block, as ingestion stores them. */
+export function sanitizePages(pages: ParsedPage[]) {
   const notes = new Set<string>();
   let hasWarning = false;
   const sanitized = pages.map((page) => ({

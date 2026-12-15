@@ -12,6 +12,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/db/migrate.ts",
+    "inspect": "tsx src/scripts/inspectDocument.ts",
     "test": "vitest run"
   },
   "keywords": [],
